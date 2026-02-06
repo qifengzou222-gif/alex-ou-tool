@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>大小分预设分计算器</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial; margin: 16px; line-height: 1.4; }
+    .card { border: 1px solid #ddd; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+    label { display:block; font-weight: 600; margin: 10px 0 6px; }
+    input, textarea { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 10px; font-size: 16px; }
+    button { width: 100%; padding: 12px; border: 0; border-radius: 12px; font-size: 16px; font-weight: 700; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .muted { color:#666; font-size: 13px; margin-top: 6px; }
+    .out { white-space: pre-wrap; background: #fafafa; border: 1px dashed #bbb; padding: 12px; border-radius: 12px; }
+  </style>
+</head>
+<body>
+  <h2>大小分预设分计算器</h2>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <label>总分盘口 O/U</label>
+        <input id="totalLine" type="number" step="0.5" placeholder="例如 236.5" />
+      </div>
+      <div>
+        <label>主队让分(主队视角)</label>
+        <input id="homeSpread" type="number" step="0.5" placeholder="主队让11 填 11, 受让填 -7.5" />
+      </div>
+    </div>
+
+    <label>主队主场近期得分(逗号或空格分隔)</label>
+    <textarea id="homePts" rows="3" placeholder="例如 123,108,85,115,104,131,122"></textarea>
+
+    <label>客队客场近期得分(逗号或空格分隔)</label>
+    <textarea id="awayPts" rows="3" placeholder="例如 137,95,114,95,104,133,110,119,118,128,100,106,118"></textarea>
+
+    <div class="muted">
+      预设分=(总分±让分)/2, Δ=预设分-近期均分, Δ>0 为拉力, Δ<0 为阻力, |Δ|≥5 视作强。
+    </div>
+
+    <p style="margin:12px 0 0;">
+      <button onclick="calc()">计算</button>
+    </p>
+  </div>
+
+  <div class="card">
+    <label>结果</label>
+    <div id="out" class="out">等待输入…</div>
+  </div>
+
+<script>
+function parseList(s) {
+  if (!s) return [];
+  return s
+    .replaceAll("，", ",")
+    .replaceAll("\n", " ")
+    .split(/[, ]+/)
+    .map(x => x.trim())
+    .filter(Boolean)
+    .map(Number)
+    .filter(x => !Number.isNaN(x));
+}
+
+function mean(arr) {
+  if (!arr.length) throw new Error("得分列表不能为空");
+  return arr.reduce((a,b)=>a+b,0) / arr.length;
+}
+
+function strengthBucket(netEdgeAbs, anyStrong) {
+  if (netEdgeAbs >= 6 && anyStrong) return ["strong", [66, 74]];
+  if (netEdgeAbs >= 3) return ["medium", [55, 61]];
+  if (netEdgeAbs >= 1) return ["weak", [50, 54]];
+  return ["coinflip", [49, 51]];
+}
+
+function calc() {
+  try {
+    const totalLine = Number(document.getElementById("totalLine").value);
+    const homeSpread = Number(document.getElementById("homeSpread").value);
+    const homePts = parseList(document.getElementById("homePts").value);
+    const awayPts = parseList(document.getElementById("awayPts").value);
+
+    if (!Number.isFinite(totalLine) || !Number.isFinite(homeSpread)) {
+      throw new Error("请填写总分盘口和主队让分");
+    }
+
+    const homeImp = (totalLine + homeSpread) / 2;
+    const awayImp = (totalLine - homeSpread) / 2;
+
+    const homeAvg = mean(homePts);
+    const awayAvg = mean(awayPts);
+
+    const dHome = homeImp - homeAvg;
+    const dAway = awayImp - awayAvg;
+
+    const pull = (dHome > 0 ? dHome : 0) + (dAway > 0 ? dAway : 0);
+    const resist = (dHome < 0 ? -dHome : 0) + (dAway < 0 ? -dAway : 0);
+    const net = pull - resist;
+
+    let rec = "跳过(均势)";
+    if (Math.abs(net) >= 1) rec = net > 0 ? "大分(O)" : "小分(U)";
+
+    const anyStrong = Math.abs(dHome) >= 5 || Math.abs(dAway) >= 5;
+    const [bucket, pr] = strengthBucket(Math.abs(net), anyStrong);
+
+    const out =
+`主队预设分: ${homeImp.toFixed(2)}
+客队预设分: ${awayImp.toFixed(2)}
+
+主队近期均分: ${homeAvg.toFixed(2)}
+客队近期均分: ${awayAvg.toFixed(2)}
+
+Δ_home: ${dHome.toFixed(2)}  (${dHome>=0 ? "拉力" : "阻力"})
+Δ_away: ${dAway.toFixed(2)}  (${dAway>=0 ? "拉力" : "阻力"})
+
+总拉力: ${pull.toFixed(2)}
+总阻力: ${resist.toFixed(2)}
+净优势: ${net.toFixed(2)}
+
+推荐: ${rec}
+概率区间(经验档): ${pr[0]}% - ${pr[1]}%
+强度档: ${bucket}`;
+
+    document.getElementById("out").textContent = out;
+  } catch (e) {
+    document.getElementById("out").textContent = "错误: " + e.message;
+  }
+}
+</script>
+</body>
+</html>
